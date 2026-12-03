@@ -1,0 +1,71 @@
+name: Compile and Test Backend
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'backend/**'
+      - 'pom.xml'
+      - 'src/**'
+      - '.github/workflows/compile-backend.yml'
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'backend/**'
+      - 'pom.xml'
+      - 'src/**'
+      - '.github/workflows/compile-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, Test & Verify Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Compile backend with Maven
+        run: mvn -B clean compile
+
+      - name: Run unit tests
+        run: mvn -B test
+
+      - name: Package Spring Boot JAR
+        run: mvn -B package -DskipTests
+
+      - name: Upload compiled JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-clinic-backend-jar
+          path: target/*.jar
+          retention-days: 7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Docker image build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: smart-clinic-backend:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
